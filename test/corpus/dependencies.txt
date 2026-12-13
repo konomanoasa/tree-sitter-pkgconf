@@ -1,0 +1,98 @@
+==================
+Comparisons start only after whitespace and retain substitutions
+==================
+Requires: foo>=1, bar >=${min} baz
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (dependency_list
+      (package_spec
+        key: (package_key
+          (key_text)))
+      (package_spec
+        key: (package_key
+          (key_text))
+        operator: (version_operator
+          (operator_text))
+        version: (package_version
+          (variable_reference
+            name: (variable_name))))
+      (package_spec
+        key: (package_key
+          (key_text))))))
+
+==================
+A version can start with a comma and end at a later comma
+==================
+Requires.private: a >=,b,c
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (dependency_list
+      (package_spec
+        key: (package_key
+          (key_text))
+        operator: (version_operator
+          (operator_text))
+        version: (package_version
+          (version_text)))
+      (package_spec
+        key: (package_key
+          (key_text))))))
+
+==================
+A final unpaired backslash does not supply a missing version
+==================
+Requires: foo >= \
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (dependency_list
+      (package_spec
+        key: (package_key
+          (key_text))
+        operator: (version_operator
+          (operator_text))
+        issue: (syntax_issue
+          (incomplete_syntax
+            (missing_version))))))
+  (ignored_suffix
+    (ignored_text)))
+
+==================
+Missing versions keep each comparison under its own package
+==================
+Provides: x =
+Conflicts: y >
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (dependency_list
+      (package_spec
+        key: (package_key
+          (key_text))
+        operator: (version_operator
+          (operator_text))
+        issue: (syntax_issue
+          (invalid_syntax
+            (missing_version))))))
+  (property
+    name: (name
+      (name_text))
+    value: (dependency_list
+      (package_spec
+        key: (package_key
+          (key_text))
+        operator: (version_operator
+          (operator_text))
+        issue: (syntax_issue
+          (incomplete_syntax
+            (missing_version)))))))

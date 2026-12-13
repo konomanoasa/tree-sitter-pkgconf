@@ -1,0 +1,216 @@
+==================
+Quoting and escaped spaces group adjacent pieces into arguments
+==================
+Cflags: -I"dir name"/inc a\ b '' '${v}'
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (fragment_list
+      (fragment
+        (fragment_text)
+        (double_quoted
+          (fragment_text))
+        (fragment_text))
+      (fragment
+        (fragment_text)
+        (escape)
+        (fragment_text))
+      (fragment
+        (single_quoted))
+      (fragment
+        (single_quoted
+          (variable_reference
+            name: (variable_name)))))))
+
+==================
+Quotes in surrounding references keep a space in the middle reference name
+==================
+Cflags: ${x"}${b c}${x"}
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (fragment_list
+      (fragment
+        (variable_reference
+          name: (variable_name))
+        (variable_reference
+          name: (variable_name))
+        (variable_reference
+          name: (variable_name))))))
+
+==================
+An argument boundary prevents matching quotes across two damaged arguments
+==================
+Cflags: "${x"} "${x"}
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (fragment_list
+      (fragment
+        (double_quoted
+          (variable_reference
+            name: (variable_name))
+          issue: (syntax_issue
+            (invalid_syntax
+              (missing_quote)))))
+      (fragment
+        (double_quoted
+          (variable_reference
+            name: (variable_name))
+          issue: (syntax_issue
+            (incomplete_syntax
+              (missing_quote))))))))
+
+==================
+Unmatched quotes inside reference names belong to the fragment list
+==================
+Cflags: ${x"}
+Libs: ${x'}
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (fragment_list
+      (fragment
+        (variable_reference
+          name: (variable_name)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_quote)))))
+  (property
+    name: (name
+      (name_text))
+    value: (fragment_list
+      (fragment
+        (variable_reference
+          name: (variable_name)))
+      issue: (syntax_issue
+        (incomplete_syntax
+          (missing_quote))))))
+
+==================
+Comments close damaged quotes and leave the next property independent
+==================
+Libs: "a#b"
+Cflags.private: 'x
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (fragment_list
+      (fragment
+        (double_quoted
+          (fragment_text)
+          issue: (syntax_issue
+            (invalid_syntax
+              (missing_quote)))))))
+  (comment
+    (comment_marker)
+    (comment_text))
+  (property
+    name: (name
+      (name_text))
+    value: (fragment_list
+      (fragment
+        (single_quoted
+          (fragment_text)
+          issue: (syntax_issue
+            (incomplete_syntax
+              (missing_quote))))))))
+
+==================
+A continuation joins consecutive text and an escaped hash stays quoted
+==================
+Libs.shared: -lfo\
+o "a\#b"
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (fragment_list
+      (fragment
+        (fragment_text)
+        (line_continuation)
+        (fragment_text))
+      (fragment
+        (double_quoted
+          (fragment_text)
+          (escape)
+          (fragment_text))))))
+
+==================
+An escaped trailing space cannot complete an argument before a comment
+==================
+Libs: a\ # note
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (fragment_list
+      (fragment
+        (fragment_text)
+        issue: (syntax_issue
+          (invalid_syntax
+            (dangling_escape))))))
+  (comment
+    (comment_marker)
+    (comment_text)))
+
+==================
+A reference keeps its preceding backslash while empty braces leave a literal dollar
+==================
+Libs: \${x} "\${}"
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (fragment_list
+      (fragment
+        (fragment_text)
+        (variable_reference
+          name: (variable_name)))
+      (fragment
+        (double_quoted
+          (escape)
+          (fragment_text))))))
+
+==================
+Trailing layout stays outside the list after a continued line starts with a backslash and a reference
+==================
+Libs: -la \
+\${x} \
+  # note
+v=1
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (fragment_list
+      (fragment
+        (fragment_text))
+      (line_continuation)
+      (fragment
+        (fragment_text)
+        (variable_reference
+          name: (variable_name)))))
+  (line_continuation)
+  (comment
+    (comment_marker)
+    (comment_text))
+  (variable_definition
+    name: (name
+      (name_text))
+    value: (variable_value
+      (value_text))))

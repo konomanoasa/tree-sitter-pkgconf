@@ -1,0 +1,23 @@
+==================
+ABI tags preserve their spelling across repeated separators
+==================
+LiNk.ABI: C++, , Fortran,${abi}
+Link.ABI=a,b
+---
+(document
+  (property
+    name: (name
+      (name_text))
+    value: (abi_list
+      (abi_tag
+        (tag_text))
+      (abi_tag
+        (tag_text))
+      (abi_tag
+        (variable_reference
+          name: (variable_name)))))
+  (variable_definition
+    name: (name
+      (name_text))
+    value: (variable_value
+      (value_text))))

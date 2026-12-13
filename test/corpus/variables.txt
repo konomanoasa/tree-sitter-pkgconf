@@ -1,0 +1,120 @@
+==================
+Adjacent references and an escaped opening have different structures
+==================
+v=${x}${y}
+Name: $${x}
+---
+(document
+  (variable_definition
+    name: (name
+      (name_text))
+    value: (variable_value
+      (variable_reference
+        name: (variable_name))
+      (variable_reference
+        name: (variable_name))))
+  (property
+    name: (name
+      (name_text))
+    value: (literal
+      (escape)
+      (value_text))))
+
+==================
+Initial variable quotes select only matching quote markers
+==================
+v="a\"b"c
+x='ab
+Name: "abc"
+---
+(document
+  (variable_definition
+    name: (name
+      (name_text))
+    value: (variable_value
+      (quote)
+      (value_text)
+      (escape)
+      (value_text)
+      (quote)
+      (value_text)))
+  (variable_definition
+    name: (name
+      (name_text))
+    value: (variable_value
+      (quote)
+      (value_text)))
+  (property
+    name: (name
+      (name_text))
+    value: (literal
+      (value_text))))
+
+==================
+Matching value quotes stay inside the reference and split its name
+==================
+v="${x"}"
+w='$'{pre'fix}'
+---
+(document
+  (variable_definition
+    name: (name
+      (name_text))
+    value: (variable_value
+      (quote)
+      (variable_reference
+        name: (variable_name)
+        (quote))
+      (quote)))
+  (variable_definition
+    name: (name
+      (name_text))
+    value: (variable_value
+      (quote)
+      (variable_reference
+        (quote)
+        name: (variable_name)
+        (quote)
+        name: (variable_name))
+      (quote))))
+
+==================
+Escaped characters alone form nonempty reference names
+==================
+v=${\#}
+w="${\"}"
+---
+(document
+  (variable_definition
+    name: (name
+      (name_text))
+    value: (variable_value
+      (variable_reference
+        (escape))))
+  (variable_definition
+    name: (name
+      (name_text))
+    value: (variable_value
+      (quote)
+      (variable_reference
+        (escape))
+      (quote))))
+
+==================
+Continued names remain in a single reference
+==================
+v=$\
+{pre\
+fix}/lib
+---
+(document
+  (variable_definition
+    name: (name
+      (name_text))
+    value: (variable_value
+      (variable_reference
+        (line_continuation)
+        name: (variable_name)
+        (line_continuation)
+        name: (variable_name))
+      (value_text))))
