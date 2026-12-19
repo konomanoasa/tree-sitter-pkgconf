@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { after } from "node:test";
 import language from "@konomanoasa/tree-sitter-pkgconf";
 import Parser from "tree-sitter";
-import { runTreeSitter } from "../../scripts/tree-sitter.js";
+import { createTreeSitter } from "../../scripts/tree-sitter.js";
+
+const runner = createTreeSitter();
+after(() => runner.close());
 
 export function createParser() {
   const parser = new Parser();
@@ -10,7 +14,7 @@ export function createParser() {
 }
 
 export function parseUtf8(input, ...edits) {
-  const result = runTreeSitter(
+  const result = runner.run(
     [
       "parse",
       "--grammar-path",

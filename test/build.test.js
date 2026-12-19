@@ -48,14 +48,23 @@ test("npm metadata matches the grammar, lockfile and license", {
       .sort(),
     ["node", "python", "rust"],
   );
-  assert.equal(grammars.length, 1);
   const [grammar] = grammars;
-  assert.equal(grammar.name, "pkgconf");
-  assert.equal(grammar.scope, "source.pkgconf");
-  assert.equal(grammar.path, ".");
-  assert.deepEqual(grammar["file-types"], ["pc"]);
   assert.equal(grammar.highlights, "queries/highlights.scm");
   assert.deepEqual(grammar["external-files"], ["src/tokens.h"]);
+});
+
+test("Grammar names, scopes, paths and file types match the supported languages", () => {
+  assert.deepEqual(
+    configuration.grammars.map(
+      ({ name, scope, path, "file-types": fileTypes }) => [
+        name,
+        scope,
+        path,
+        fileTypes,
+      ],
+    ),
+    [["pkgconf", "source.pkgconf", ".", ["pc"]]],
+  );
 });
 
 function checkGenerated(directory, expectedStatus) {
@@ -153,6 +162,7 @@ if (fixture.error) {
   fixture.error = Object.assign(new Error(fixture.error.message), fixture.error);
 }
 childProcess.spawnSync = (_command, arguments_) => {
+  if (arguments_.includes("build")) return {status: 0};
   if (arguments_.includes("fuzz")) return fixture;
   throw new Error("unexpected CLI invocation");
 };

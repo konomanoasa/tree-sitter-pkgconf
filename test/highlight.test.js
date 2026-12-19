@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import language from "@konomanoasa/tree-sitter-pkgconf";
 import Parser from "tree-sitter";
-import { runTreeSitter } from "../scripts/tree-sitter.js";
+import { createTreeSitter } from "../scripts/tree-sitter.js";
 import { createParser } from "./support/parser.js";
 
 test("only source leaves are captured across invalid names, missing versions, ignored text and unclosed quotes", () => {
@@ -84,15 +83,12 @@ test("only source leaves are captured across invalid names, missing versions, ig
 });
 
 test("the CLI highlighter accepts the configured Tree-sitter and Neovim captures", () => {
-  using scratch = mkdtempDisposableSync(join(tmpdir(), "pkgconf-highlights-"));
-  const dir = scratch.path;
-  const config = join(dir, "config.json");
-  writeFileSync(config, JSON.stringify({ "parser-directories": [dir] }));
+  using runner = createTreeSitter();
   const names = JSON.parse(readFileSync(".tsqueryrc.json", "utf8"))
     .valid_captures.highlights;
-  const captures = join(dir, "captures.txt");
+  const captures = join(runner.directory, "captures.txt");
   writeFileSync(captures, Object.keys(names).join("\n"));
-  const result = runTreeSitter(
+  const result = runner.run(
     [
       "highlight",
       "--check",
@@ -100,7 +96,7 @@ test("the CLI highlighter accepts the configured Tree-sitter and Neovim captures
       "--grammar-path",
       ".",
       "--config-path",
-      config,
+      runner.configPath,
       "--captures-path",
       captures,
     ],

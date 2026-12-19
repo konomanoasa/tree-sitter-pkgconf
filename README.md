@@ -6,7 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-pkgconf)](https://pypi.org/project/konomanoasa-tree-sitter-pkgconf/)
 
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
-pkgconf 3.0.11.
+pkgconf 3.0.11 `.pc` files.
 
 ## Installation
 
