@@ -3,11 +3,14 @@ import { test } from "node:test";
 import language from "@konomanoasa/tree-sitter-pkgconf";
 import { createParser, parseUtf8 } from "./support/parser.js";
 
-test("text leaves cover the original spelling in order without gaps or overlap", () => {
+test("each uninterrupted text run is one source leaf", () => {
   const parser = createParser();
   for (const [prefix, text, suffix, type] of [
+    ["x=", "abc$def", "", "value_text"],
     ["prefix=", "C:\\foo\\bar", "", "value_text"],
     ["Name: ", "a$b\\c", "", "value_text"],
+    ['v="', "abc\\\\def", '"', "value_text"],
+    ['Cflags: "', "abc\\ndef", '"', "fragment_text"],
     ["Cflags: ", "-Da$b", "", "fragment_text"],
     ["Requires: ", "a$b", " >= 1", "key_text"],
     ["Requires: pkg >= ", "1\\x$z", "", "version_text"],
@@ -21,15 +24,11 @@ test("text leaves cover the original spelling in order without gaps or overlap",
     assert.equal(root.hasError, false, source);
     assert.equal(root.descendantsOfType("syntax_issue").length, 0, source);
     const leaves = root.descendantsOfType(type);
-    let offset = prefix.length;
-    for (const leaf of leaves) {
-      assert.equal(leaf.childCount, 0, source);
-      assert.equal(leaf.startIndex, offset, source);
-      assert.ok(leaf.endIndex > offset, source);
-      offset = leaf.endIndex;
-    }
-    assert.equal(offset, prefix.length + text.length, source);
-    assert.equal(leaves.map((leaf) => leaf.text).join(""), text, source);
+    assert.deepEqual(
+      leaves.map((n) => [n.childCount, n.startIndex, n.endIndex, n.text]),
+      [[0, prefix.length, prefix.length + text.length, text]],
+      source,
+    );
   }
 });
 
@@ -47,14 +46,31 @@ test("literal text stops at escapes, references and continuations", () => {
   assert.equal(root.hasError, false);
   const literal = root.firstNamedChild?.childForFieldName("value");
   assert.equal(literal?.type, "literal");
-  const actual = [];
-  for (const child of literal.children) {
-    const previous = actual.at(-1);
-    if (child.type === "value_text" && previous?.[0] === child.type)
-      previous[1] += child.text;
-    else actual.push([child.type, child.text]);
-  }
+  const actual = literal.children.map((child) => [child.type, child.text]);
   assert.deepEqual(actual, parts);
+});
+
+test("continuations separate literal runs on both sides", () => {
+  const root = createParser().parse("prefix=ab$c\\\nd\\ef").rootNode;
+  const value = root.firstNamedChild?.childForFieldName("value");
+  assert.ok(value);
+  assert.deepEqual(
+    value.children.map((n) => [n.type, n.text, n.childCount]),
+    [
+      ["value_text", "ab$c", 0],
+      ["line_continuation", "\\\n", 0],
+      ["value_text", "d\\ef", 0],
+    ],
+  );
+});
+
+test("trailing padding before a continuation stays outside the last text leaf", () => {
+  const root = createParser().parse("x=foo \\\n  # comment").rootNode;
+  const text = root.descendantsOfType("value_text");
+  assert.deepEqual(
+    text.map((n) => [n.text, n.startIndex, n.endIndex]),
+    [["foo", 2, 5]],
+  );
 });
 
 test("BOM, NUL and undecodable bytes retain original source positions", () => {
@@ -146,6 +162,64 @@ test("public fields agree with metadata and issues retain only the cause range",
     for (const n of [outcome, outcome.firstNamedChild]) {
       assert.equal(n?.startIndex, issue.startIndex);
       assert.equal(n?.endIndex, issue.endIndex);
+    }
+  }
+});
+
+test("UTF-16 buffer boundaries inside a surrogate pair keep its classification and ranges", () => {
+  const parser = createParser();
+  const types = [
+    "name_text",
+    "invalid_name_character",
+    "value_text",
+    "escape",
+    "comment_text",
+    "invalid_encoding",
+  ];
+  for (const { source, expected } of [
+    { source: "#a日本😀e\u0301z\n", expected: [["comment_text", 1, 9]] },
+    {
+      source: "😀=1",
+      expected: [
+        ["invalid_name_character", 0, 2],
+        ["value_text", 3, 4],
+      ],
+    },
+    {
+      source: "a!😀b=1",
+      expected: [
+        ["name_text", 0, 1],
+        ["invalid_name_character", 1, 4],
+        ["name_text", 4, 5],
+        ["value_text", 6, 7],
+      ],
+    },
+    {
+      source: "v=\ude00\ud83d😀",
+      expected: [
+        ["name_text", 0, 1],
+        ["invalid_encoding", 2, 4],
+        ["value_text", 4, 6],
+      ],
+    },
+    {
+      source: "Libs: \\😀",
+      expected: [
+        ["name_text", 0, 4],
+        ["escape", 6, 9],
+      ],
+    },
+  ]) {
+    for (let bufferSize = 2; bufferSize <= source.length + 1; bufferSize++) {
+      const root = parser.parse(source, null, { bufferSize }).rootNode;
+      assert.equal(root.hasError, false, source);
+      assert.deepEqual(
+        root
+          .descendantsOfType(types)
+          .map((n) => [n.type, n.startIndex, n.endIndex]),
+        expected,
+        `${JSON.stringify(source)} with bufferSize ${bufferSize}`,
+      );
     }
   }
 });

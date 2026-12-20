@@ -83,6 +83,11 @@
     }
   },
   {
+    "type": "comment_text",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "dependency_list",
     "named": true,
     "fields": {},
@@ -258,6 +263,11 @@
     }
   },
   {
+    "type": "fragment_text",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "ignored_suffix",
     "named": true,
     "fields": {
@@ -286,6 +296,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "ignored_text",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "incomplete_syntax",
@@ -361,6 +376,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "key_text",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "literal",
@@ -638,6 +658,16 @@
     }
   },
   {
+    "type": "tag_text",
+    "named": true,
+    "fields": {}
+  },
+  {
+    "type": "value_text",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "variable_definition",
     "named": true,
     "fields": {
@@ -672,6 +702,11 @@
         ]
       }
     }
+  },
+  {
+    "type": "variable_name",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "variable_reference",
@@ -767,6 +802,11 @@
     }
   },
   {
+    "type": "version_text",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "\"",
     "named": false
   },
@@ -795,10 +835,6 @@
     "named": true
   },
   {
-    "type": "comment_text",
-    "named": true
-  },
-  {
     "type": "dangling_escape",
     "named": true
   },
@@ -807,19 +843,7 @@
     "named": true
   },
   {
-    "type": "fragment_text",
-    "named": true
-  },
-  {
-    "type": "ignored_text",
-    "named": true
-  },
-  {
     "type": "invalid_encoding",
-    "named": true
-  },
-  {
-    "type": "key_text",
     "named": true
   },
   {
@@ -853,22 +877,6 @@
   },
   {
     "type": "quote",
-    "named": true
-  },
-  {
-    "type": "tag_text",
-    "named": true
-  },
-  {
-    "type": "value_text",
-    "named": true
-  },
-  {
-    "type": "variable_name",
-    "named": true
-  },
-  {
-    "type": "version_text",
     "named": true
   },
   {

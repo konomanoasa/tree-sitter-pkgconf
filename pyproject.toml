@@ -1,7 +1,7 @@
 [project]
 name = "konomanoasa-tree-sitter-pkgconf"
 version = "0.2.0"
-description = "Tree-sitter grammar for pkgconf .pc files."
+description = "Tree-sitter grammar for pkgconf."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

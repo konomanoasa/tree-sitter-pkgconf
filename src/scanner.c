@@ -76,6 +76,15 @@ static void end_token(TSLexer *lexer) {
   if (lexer->lookahead > 0x7f) advance(lexer);
 }
 
+static bool split_pair(TSLexer *lexer) {
+  const int32_t c = lexer->lookahead;
+  advance(lexer);
+  if (c < 0xd800 || c > 0xdbff) return false;
+  if (lexer->lookahead < 0xdc00 || lexer->lookahead > 0xdfff) return false;
+  advance(lexer);
+  return true;
+}
+
 static void skip_spaces(TSLexer *lexer) {
   while (space(lexer->lookahead)) advance(lexer);
 }
@@ -174,6 +183,10 @@ static enum Token name(TSLexer *lexer, enum Token kind) {
     allowed ? name_char(lexer->lookahead) : bad_name_char(lexer->lookahead)
   );
   return allowed ? NAME_TEXT : BAD_NAME_START;
+}
+
+static bool name_kind(enum Token kind) {
+  return kind == FIRST_NAME || kind == NAME_TEXT;
 }
 
 static bool fragment_kind(enum Token kind) {
@@ -323,8 +336,9 @@ fragment_backslash(Scanner *scanner, TSLexer *lexer, enum Token kind) {
     return kind;
   if (c == 0) return INVALID_ESCAPE;
   if (undecodable(c)) {
-    end_token(lexer);
-    return kind;
+    if (!split_pair(lexer)) return kind;
+    lexer->mark_end(lexer);
+    return ESCAPE;
   }
   advance_argument(&scanner->argument, lexer);
   lexer->mark_end(lexer);
@@ -374,6 +388,7 @@ static enum Token backslash(
 ) {
   lexer->mark_end(lexer);
   if (continuation(lexer)) {
+    if (valid[TEXT_BREAK] && scanner->layout != TRAILING) return TEXT_BREAK;
     lexer->mark_end(lexer);
     const int32_t next = lexer->lookahead;
     if (!space(next) && (next != '\\' || !continuation(lexer)))
@@ -384,7 +399,7 @@ static enum Token backslash(
     const enum Token issue = finish_value(scanner, lexer, valid);
     if (issue != no_token) return issue;
     lexer->mark_end(lexer);
-    if (kind == FIRST_NAME || kind == NAME_TEXT) return INCOMPLETE_BAD_NAME;
+    if (name_kind(kind)) return INCOMPLETE_BAD_NAME;
     return kind == SUFFIX_TEXT ? kind : IGNORED_START;
   }
   lexer->mark_end(lexer);
@@ -392,7 +407,7 @@ static enum Token backslash(
     argument_backslash(&scanner->argument, lexer->lookahead);
     if (kind != SINGLE_TEXT) return fragment_backslash(scanner, lexer, kind);
   }
-  if (kind == FIRST_NAME || kind == NAME_TEXT) kind = BAD_NAME_START;
+  if (name_kind(kind)) kind = BAD_NAME_START;
   const int32_t c = lexer->lookahead;
   if (c == '\\') return backslashes(lexer, kind, marker);
   if (c == '#' || (marker && c == marker)) {
@@ -473,9 +488,10 @@ static enum Token text_kind(const bool *valid) {
 }
 
 static enum Token invalid_encoding(TSLexer *lexer) {
-  do {
-    advance(lexer);
-  } while (undecodable(lexer->lookahead));
+  while (undecodable(lexer->lookahead)) {
+    lexer->mark_end(lexer);
+    if (split_pair(lexer)) return INVALID_ENCODING;
+  }
   end_token(lexer);
   return INVALID_ENCODING;
 }
@@ -490,7 +506,11 @@ static enum Token operator_text(TSLexer *lexer) {
 static enum Token scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   const int32_t c = lexer->lookahead;
   const enum Token kind = text_kind(valid);
-  if (undecodable(c)) return invalid_encoding(lexer);
+  if (undecodable(c)) {
+    if (!split_pair(lexer)) return invalid_encoding(lexer);
+    end_token(lexer);
+    return name_kind(kind) ? BAD_NAME_START : kind;
+  }
   if (boundary(lexer, kind)) return end_item(scanner, lexer, valid);
   if (kind == INITIAL_TEXT && valid[QUOTE] && quote(c))
     scanner->marker = (char)c;
@@ -502,7 +522,7 @@ static enum Token scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
     kind == DOUBLE_TEXT ||
     kind == SUFFIX_TEXT;
   if (space(c) && !spaced) return whitespace(scanner, lexer, valid, kind);
-  if (kind == FIRST_NAME || kind == NAME_TEXT) return name(lexer, kind);
+  if (name_kind(kind)) return name(lexer, kind);
   if (c == '$' && valid[REFERENCE_START])
     return dollar(scanner, lexer, kind, marker);
   if (fragment_kind(kind))

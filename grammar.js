@@ -40,22 +40,22 @@ function part($, text, ...between) {
   );
 }
 
+function textRun($, unit, first) {
+  const run = first ? seq(first, repeat(unit)) : repeat1(unit);
+  return prec.right(seq(run, optional($._text_break)));
+}
+
 function text($) {
   return seq(
-    part($, alias($._initial_text, $.value_text)),
+    part($, alias($.initial_text, $.value_text)),
     repeat(part($, $.value_text)),
   );
 }
 
-function quoted($, text) {
+function quoted($, prefix) {
   return choice(
     $.quote,
-    seq(text($._backslash_pair_prefix), text("\\")),
-    seq(
-      text($._split_quote_prefix),
-      alias("\\", $.escape),
-      alias($.quote, $.escape),
-    ),
+    seq(prefix, alias("\\", $.escape), alias($.quote, $.escape)),
   );
 }
 
@@ -74,10 +74,6 @@ function list($, element) {
   );
 }
 
-function fragmentPart($, text) {
-  return choice(part($, text), alias("\\", $.fragment_text));
-}
-
 function missingQuote($) {
   return choice(issue($, "invalid_quote"), issue($, "incomplete_quote"));
 }
@@ -89,13 +85,7 @@ function quotedFragment($, delimiter, content) {
 function suffix($, start, text) {
   return seq(
     start,
-    repeat(
-      choice(
-        alias($._suffix_text, text),
-        $.line_continuation,
-        issue($, "invalid_encoding"),
-      ),
-    ),
+    repeat(choice(text, $.line_continuation, issue($, "invalid_encoding"))),
   );
 }
 
@@ -120,6 +110,7 @@ export default grammar({
     $.line_continuation,
     $._ignored_start,
     $._suffix_text,
+    $._text_break,
     $._first_name,
     $.name_text,
     $._fragment_prefix,
@@ -128,26 +119,26 @@ export default grammar({
     $.escape,
     $._split_dollar,
     $._reference_start,
-    $.variable_name,
+    $._variable_name,
     $._initial_text,
-    $.value_text,
+    $._value_text,
     $.quote,
     $._backslash_pair_prefix,
     $._split_quote_prefix,
     $._fragment_space,
     $._single_quote,
     $._double_quote,
-    $.fragment_text,
+    $._fragment_text,
     $._single_text,
     $._double_text,
     $._list_space,
-    $.key_text,
+    $._key_text,
     $._comparison_space,
     $.operator_text,
     $._version_space,
     $._first_version,
-    $.version_text,
-    $.tag_text,
+    $._version_text,
+    $._tag_text,
     ...problems.flatMap(([token]) =>
       token === "bad_name"
         ? [$._bad_name_start, $._bad_name_part]
@@ -170,7 +161,7 @@ export default grammar({
     comment: ($) => suffix($, $.comment_marker, $.comment_text),
     comment_marker: () => "#",
     ignored_suffix: ($) =>
-      suffix($, alias($._ignored_start, $.ignored_text), $.ignored_text),
+      suffix($, alias($.ignored_head, $.ignored_text), $.ignored_text),
 
     name: ($) =>
       seq(
@@ -201,7 +192,7 @@ export default grammar({
     fragment: ($) =>
       repeat1(
         choice(
-          fragmentPart($, $.fragment_text),
+          part($, $.fragment_text),
           $.single_quoted,
           $.double_quoted,
           issue($, "invalid_escape"),
@@ -212,13 +203,13 @@ export default grammar({
       quotedFragment(
         $,
         alias($._single_quote, "'"),
-        part($, alias($._single_text, $.fragment_text)),
+        part($, alias($.single_text, $.fragment_text)),
       ),
     double_quoted: ($) =>
       quotedFragment(
         $,
         alias($._double_quote, '"'),
-        fragmentPart($, alias($._double_text, $.fragment_text)),
+        part($, alias($.double_text, $.fragment_text)),
       ),
     _dependency_name: ($) => keyword($, $._dependency_prefix),
     dependency_list: ($) => list($, $.package_spec),
@@ -242,7 +233,7 @@ export default grammar({
     version_operator: ($) => repeat1($.operator_text),
     package_version: ($) =>
       seq(
-        part($, alias($._first_version, $.version_text)),
+        part($, alias($.first_version, $.version_text)),
         repeat(part($, $.version_text)),
       ),
     _abi_name: ($) => keyword($, $._abi_prefix),
@@ -255,8 +246,8 @@ export default grammar({
           $.quote,
           repeat(
             choice(
-              quoted($, (token) => alias(token, $.value_text)),
-              part($, $.value_text, repeat($.quote)),
+              quoted($, alias($.split_value, $.value_text)),
+              part($, alias($.quoted_text, $.value_text), repeat($.quote)),
             ),
           ),
         ),
@@ -270,13 +261,35 @@ export default grammar({
           choice(
             field("name", $.variable_name),
             $.escape,
-            quoted($, (token) => field("name", alias(token, $.variable_name))),
+            quoted($, field("name", alias($.split_name, $.variable_name))),
             issue($, "invalid_encoding"),
           ),
         ),
         "}",
       ),
     literal: ($) => text($),
+    initial_text: ($) => textRun($, $._value_text, $._initial_text),
+    value_text: ($) => textRun($, $._value_text),
+    _literal_backslash: () => /\\/,
+    _backslash_pair: ($) => seq($._backslash_pair_prefix, $._literal_backslash),
+    _quoted_piece: ($) => choice($._value_text, $._backslash_pair),
+    _name_piece: ($) => choice($._variable_name, $._backslash_pair),
+    quoted_text: ($) => textRun($, $._quoted_piece),
+    variable_name: ($) => textRun($, $._name_piece),
+    split_value: ($) => seq(repeat($._quoted_piece), $._split_quote_prefix),
+    split_name: ($) => seq(repeat($._name_piece), $._split_quote_prefix),
+    fragment_text: ($) =>
+      textRun($, choice($._fragment_text, $._literal_backslash)),
+    single_text: ($) => textRun($, $._single_text),
+    double_text: ($) =>
+      textRun($, choice($._double_text, $._literal_backslash)),
+    key_text: ($) => textRun($, $._key_text),
+    first_version: ($) => textRun($, $._version_text, $._first_version),
+    version_text: ($) => textRun($, $._version_text),
+    tag_text: ($) => textRun($, $._tag_text),
+    comment_text: ($) => textRun($, $._suffix_text),
+    ignored_head: ($) => textRun($, $._suffix_text, $._ignored_start),
+    ignored_text: ($) => textRun($, $._suffix_text),
 
     ...Object.fromEntries(
       problems.flatMap(([token, outcome, reason]) => [

@@ -21,6 +21,16 @@ function snapshot(node) {
 const continuedQuoteEscape = `${"\\".repeat(3)}\n"`;
 const histories = [
   {
+    name: "split and rejoin plain text with a reference and a continuation",
+    source: "x=abc$def",
+    edits: [
+      ["$def", `\${name}def`],
+      [`\${name}`, "$"],
+      ["$d", "$\\\nd"],
+      ["\\\n", ""],
+    ],
+  },
+  {
     name: "editing past continued whitespace reclassifies the end of a value",
     source: "Libs: x \\\n #a",
     edits: [

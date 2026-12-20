@@ -39,6 +39,13 @@ static MockLexer source(const char *input) {
 static void continuation_consumes_only_the_crlf_pair(void) {
   MockLexer mock = source("\\\r\nx");
   bool valid[TOKEN_COUNT] = {[LINE_CONTINUATION] = true, [VALUE_TEXT] = true};
+  valid[TEXT_BREAK] = true;
+  assert(tree_sitter_pkgconf_external_scanner_scan(NULL, &mock.lexer, valid));
+  assert(
+    mock.lexer.result_symbol == TEXT_BREAK && mock.end == 0 && mock.offset == 3
+  );
+  valid[TEXT_BREAK] = false;
+  mock = source("\\\r\nx");
   assert(tree_sitter_pkgconf_external_scanner_scan(NULL, &mock.lexer, valid));
   assert(mock.lexer.result_symbol == LINE_CONTINUATION);
   assert(mock.offset == 3);

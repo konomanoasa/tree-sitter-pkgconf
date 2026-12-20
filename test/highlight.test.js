@@ -15,7 +15,7 @@ test("only source leaves are captured across invalid names, missing versions, ig
     ["", "-"],
     ["variable", "fix"],
     ["operator", "="],
-    ["string", "/opt"],
+    ["string", "/opt$local\\bin"],
     ["", "\n"],
     ["variable", "v"],
     ["operator", "="],
