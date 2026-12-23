@@ -1,5 +1,5 @@
 NAME := tree-sitter-pkgconf
-VERSION := 0.3.0
+VERSION := 0.3.1
 DESCRIPTION := Tree-sitter grammar for pkgconf.
 HOMEPAGE_URL := https://github.com/konomanoasa/tree-sitter-pkgconf
 
