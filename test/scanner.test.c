@@ -88,7 +88,8 @@ static void failed_reference_lookahead_is_cached_only_until_newline(void) {
 
 static void reference_lookahead_stops_at_the_brace_and_keeps_quotes(void) {
   Scanner scanner = {0};
-  bool valid[TOKEN_COUNT] = {[FRAGMENT_TEXT] = true, [REFERENCE_START] = true};
+  bool valid[TOKEN_COUNT] =
+    {[FRAGMENT_TEXT] = true, [INVALID_ESCAPE] = true, [REFERENCE_START] = true};
   MockLexer first = source("${x\"}${b c\"} tail\n");
   assert(
     tree_sitter_pkgconf_external_scanner_scan(&scanner, &first.lexer, valid)
@@ -107,6 +108,33 @@ static void reference_lookahead_stops_at_the_brace_and_keeps_quotes(void) {
   assert(second.lexer.result_symbol == REFERENCE_START);
   assert(second.end == 1 && second.offset == 6);
   assert(tree_sitter_pkgconf_external_scanner_serialize(&scanner, state) == 0);
+}
+
+static void flags_keep_their_context_where_text_is_not_valid(void) {
+  static const struct {
+    const char *input;
+    enum Token context, expected;
+  } cases[] = {
+    {"'", SINGLE_QUOTE, SINGLE_QUOTE},
+    {"\"", DOUBLE_QUOTE, DOUBLE_QUOTE},
+    {"", SINGLE_QUOTE, INCOMPLETE_QUOTE},
+    {"\n", DOUBLE_QUOTE, INVALID_QUOTE},
+    {" b", DOUBLE_QUOTE, INVALID_QUOTE},
+    {"\\ ", INVALID_ESCAPE, INCOMPLETE_ESCAPE},
+    {"\\ \n", INVALID_ESCAPE, INVALID_ESCAPE},
+  };
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    MockLexer mock = source(cases[i].input);
+    bool valid[TOKEN_COUNT] = {
+      [INVALID_ENCODING] = true,
+      [INVALID_QUOTE] = true,
+      [INCOMPLETE_QUOTE] = true,
+    };
+    valid[cases[i].context] = true;
+    valid[cases[i].expected] = true;
+    assert(tree_sitter_pkgconf_external_scanner_scan(NULL, &mock.lexer, valid));
+    assert(mock.lexer.result_symbol == cases[i].expected);
+  }
 }
 
 static void continued_whitespace_reuses_only_the_current_gap(void) {
@@ -149,6 +177,7 @@ static void continued_whitespace_reuses_only_the_current_gap(void) {
 }
 
 int main(void) {
+  flags_keep_their_context_where_text_is_not_valid();
   continued_whitespace_reuses_only_the_current_gap();
   reference_lookahead_stops_at_the_brace_and_keeps_quotes();
   failed_reference_lookahead_is_cached_only_until_newline();

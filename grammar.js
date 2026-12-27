@@ -13,17 +13,11 @@ const problems = [
   ["incomplete_separator", "incomplete_syntax", "missing_separator"],
 ];
 
-function issue($, token) {
-  return field("issue", alias($[`_${token}_issue`], $.syntax_issue));
-}
-
-function namePart($, text) {
-  return choice(
-    text,
-    issue($, "bad_name"),
-    issue($, "incomplete_bad_name"),
-    issue($, "invalid_encoding"),
+function issue($, ...tokens) {
+  const issues = tokens.map((token) =>
+    alias($[`_${token}_issue`], $.syntax_issue),
   );
+  return field("issue", choice(...issues));
 }
 
 function name($) {
@@ -36,8 +30,16 @@ function part($, text, ...between) {
     $.escape,
     seq(alias($._split_dollar, $.escape), ...between, alias("$", $.escape)),
     $.variable_reference,
-    issue($, "invalid_encoding"),
   );
+}
+
+function rest($, node, problem = issue($, "invalid_encoding")) {
+  const nodes = repeat(node);
+  return seq(nodes, repeat(seq(problem, nodes)));
+}
+
+function parts($, node, problem = issue($, "invalid_encoding"), first = node) {
+  return seq(choice(first, problem), rest($, node, problem));
 }
 
 function textRun($, unit, first) {
@@ -46,9 +48,11 @@ function textRun($, unit, first) {
 }
 
 function text($) {
-  return seq(
+  return parts(
+    $,
+    part($, $.value_text),
+    issue($, "invalid_encoding"),
     part($, alias($.initial_text, $.value_text)),
-    repeat(part($, $.value_text)),
   );
 }
 
@@ -74,12 +78,12 @@ function list($, element) {
   );
 }
 
-function missingQuote($) {
-  return choice(issue($, "invalid_quote"), issue($, "incomplete_quote"));
-}
-
 function quotedFragment($, delimiter, content) {
-  return seq(delimiter, repeat(content), choice(delimiter, missingQuote($)));
+  return seq(
+    delimiter,
+    rest($, content),
+    choice(delimiter, issue($, "invalid_quote", "incomplete_quote")),
+  );
 }
 
 function suffix($, start, text) {
@@ -163,16 +167,23 @@ export default grammar({
     ignored_suffix: ($) =>
       suffix($, alias($.ignored_head, $.ignored_text), $.ignored_text),
 
-    name: ($) =>
-      seq(
-        namePart($, alias($._first_name, $.name_text)),
-        repeat(namePart($, $.name_text)),
-      ),
+    name: ($) => {
+      const problem = issue(
+        $,
+        "bad_name",
+        "incomplete_bad_name",
+        "invalid_encoding",
+      );
+      return seq(
+        choice(alias($._first_name, $.name_text), problem),
+        repeat(choice($.name_text, problem)),
+      );
+    },
     _bad_name: ($) => seq($._bad_name_start, repeat($._bad_name_part)),
     entry: ($) =>
       seq(
         field("name", $.name),
-        choice(issue($, "invalid_separator"), issue($, "incomplete_separator")),
+        issue($, "invalid_separator", "incomplete_separator"),
       ),
     variable_definition: ($) => item(name($), "=", $.variable_value),
     property: ($) =>
@@ -187,17 +198,13 @@ export default grammar({
       seq(
         $.fragment,
         repeat(seq(repeat1($._fragment_space), $.fragment)),
-        optional(missingQuote($)),
+        optional(issue($, "invalid_quote", "incomplete_quote")),
       ),
     fragment: ($) =>
-      repeat1(
-        choice(
-          part($, $.fragment_text),
-          $.single_quoted,
-          $.double_quoted,
-          issue($, "invalid_escape"),
-          issue($, "incomplete_escape"),
-        ),
+      parts(
+        $,
+        choice(part($, $.fragment_text), $.single_quoted, $.double_quoted),
+        issue($, "invalid_encoding", "invalid_escape", "incomplete_escape"),
       ),
     single_quoted: ($) =>
       quotedFragment(
@@ -223,28 +230,30 @@ export default grammar({
             repeat($._version_space),
             choice(
               field("version", $.package_version),
-              issue($, "invalid_version"),
-              issue($, "incomplete_version"),
+              issue($, "invalid_version", "incomplete_version"),
             ),
           ),
         ),
       ),
-    package_key: ($) => repeat1(part($, $.key_text)),
+    package_key: ($) => parts($, part($, $.key_text)),
     version_operator: ($) => repeat1($.operator_text),
     package_version: ($) =>
-      seq(
+      parts(
+        $,
+        part($, $.version_text),
+        issue($, "invalid_encoding"),
         part($, alias($.first_version, $.version_text)),
-        repeat(part($, $.version_text)),
       ),
     _abi_name: ($) => keyword($, $._abi_prefix),
     abi_list: ($) => list($, $.abi_tag),
-    abi_tag: ($) => repeat1(part($, $.tag_text)),
+    abi_tag: ($) => parts($, part($, $.tag_text)),
     variable_value: ($) =>
       choice(
         text($),
         seq(
           $.quote,
-          repeat(
+          rest(
+            $,
             choice(
               quoted($, alias($.split_value, $.value_text)),
               part($, alias($.quoted_text, $.value_text), repeat($.quote)),

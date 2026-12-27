@@ -166,6 +166,45 @@ test("public fields agree with metadata and issues retain only the cause range",
   }
 });
 
+test("the issue field finds a direct issue and never the issue of a child", () => {
+  const parser = createParser();
+  const reference = `\${x\ud83d}`;
+  for (const [prefix, suffix, type] of [
+    ["v=", "", "variable_value"],
+    ['v="', '"', "variable_value"],
+    ["Name: ", "", "literal"],
+    ["Libs: ", "", "fragment"],
+    ["Libs: '", "'", "single_quoted"],
+    ['Libs: "', '"', "double_quoted"],
+    ["Requires: ", "", "package_key"],
+    ["Requires: a >= ", "", "package_version"],
+    ["Link.ABI: ", "", "abi_tag"],
+  ]) {
+    for (const { content, direct } of [
+      { content: reference, direct: null },
+      { content: `a${reference}`, direct: null },
+      { content: `a${reference}${reference}b`, direct: null },
+      { content: `${reference}\ud83db`, direct: 5 },
+      { content: `a${reference}b\ud83d${reference}`, direct: 7 },
+    ]) {
+      const source = prefix + content + suffix;
+      const root = parser.parse(source).rootNode;
+      assert.equal(root.hasError, false, source);
+      const [owner] = root.descendantsOfType(type);
+      assert.equal(
+        owner.childForFieldName("issue")?.startIndex ?? null,
+        direct === null ? null : prefix.length + direct,
+        source,
+      );
+    }
+  }
+  const { rootNode } = parser.parse("Libs: 'a");
+  const [fragment] = rootNode.descendantsOfType("fragment");
+  const [quoted] = rootNode.descendantsOfType("single_quoted");
+  assert.equal(fragment.childForFieldName("issue"), null);
+  assert.equal(quoted.childForFieldName("issue")?.startIndex, 8);
+});
+
 test("UTF-16 buffer boundaries inside a surrogate pair keep its classification and ranges", () => {
   const parser = createParser();
   const types = [

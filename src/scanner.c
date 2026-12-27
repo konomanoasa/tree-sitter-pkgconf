@@ -302,12 +302,8 @@ static enum Token text(TSLexer *lexer, enum Token kind, int32_t marker) {
   return kind;
 }
 
-static enum Token fragment_text(
-  Argument *argument,
-  TSLexer *lexer,
-  const bool *valid,
-  enum Token kind
-) {
+static enum Token
+fragment_text(Argument *argument, TSLexer *lexer, enum Token kind) {
   bool first = true;
   for (;;) {
     const int32_t c = lexer->lookahead;
@@ -317,7 +313,7 @@ static enum Token fragment_text(
       break;
     }
     const bool delimiter =
-      (c == '\'' && valid[SINGLE_QUOTE]) || (c == '"' && valid[DOUBLE_QUOTE]);
+      (c == '\'' && kind != DOUBLE_TEXT) || (c == '"' && kind != SINGLE_TEXT);
     if (delimiter && !first) break;
     advance_argument(argument, lexer);
     if (delimiter) return c == '\'' ? SINGLE_QUOTE : DOUBLE_QUOTE;
@@ -368,9 +364,13 @@ static enum Token backslashes(TSLexer *lexer, enum Token kind, int32_t marker) {
   return BACKSLASH_PAIR_PREFIX;
 }
 
-static enum Token
-finish_value(Scanner *scanner, const TSLexer *lexer, const bool *valid) {
-  if (valid[SINGLE_TEXT] || valid[DOUBLE_TEXT] || scanner->argument.quote) {
+static enum Token finish_value(
+  Scanner *scanner,
+  const TSLexer *lexer,
+  const bool *valid,
+  enum Token kind
+) {
+  if (kind == SINGLE_TEXT || kind == DOUBLE_TEXT || scanner->argument.quote) {
     scanner->argument = (Argument){0};
     return missing(lexer, INVALID_QUOTE, INCOMPLETE_QUOTE);
   }
@@ -396,7 +396,7 @@ static enum Token backslash(
     return LINE_CONTINUATION;
   }
   if (lexer->eof(lexer)) {
-    const enum Token issue = finish_value(scanner, lexer, valid);
+    const enum Token issue = finish_value(scanner, lexer, valid, kind);
     if (issue != no_token) return issue;
     lexer->mark_end(lexer);
     if (name_kind(kind)) return INCOMPLETE_BAD_NAME;
@@ -451,8 +451,8 @@ static enum Token whitespace(
 }
 
 static enum Token
-end_item(Scanner *scanner, TSLexer *lexer, const bool *valid) {
-  const enum Token issue = finish_value(scanner, lexer, valid);
+end_item(Scanner *scanner, TSLexer *lexer, const bool *valid, enum Token kind) {
+  const enum Token issue = finish_value(scanner, lexer, valid, kind);
   if (issue != no_token) return issue;
   if (valid[INVALID_SEPARATOR])
     return missing(lexer, INVALID_SEPARATOR, INCOMPLETE_SEPARATOR);
@@ -467,15 +467,15 @@ end_item(Scanner *scanner, TSLexer *lexer, const bool *valid) {
 }
 
 static enum Token text_kind(const bool *valid) {
+  if (valid[INVALID_ESCAPE]) return FRAGMENT_TEXT;
+  if (valid[SINGLE_QUOTE]) return SINGLE_TEXT;
+  if (valid[DOUBLE_QUOTE]) return DOUBLE_TEXT;
   static const enum Token kinds[] = {
     FIRST_NAME,
     NAME_TEXT,
     INITIAL_TEXT,
     VALUE_TEXT,
     VARIABLE_NAME,
-    FRAGMENT_TEXT,
-    SINGLE_TEXT,
-    DOUBLE_TEXT,
     KEY_TEXT,
     FIRST_VERSION,
     VERSION_TEXT,
@@ -511,7 +511,7 @@ static enum Token scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
     end_token(lexer);
     return name_kind(kind) ? BAD_NAME_START : kind;
   }
-  if (boundary(lexer, kind)) return end_item(scanner, lexer, valid);
+  if (boundary(lexer, kind)) return end_item(scanner, lexer, valid, kind);
   if (kind == INITIAL_TEXT && valid[QUOTE] && quote(c))
     scanner->marker = (char)c;
   const int32_t marker = valid[QUOTE] ? scanner->marker : 0;
@@ -526,7 +526,7 @@ static enum Token scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   if (c == '$' && valid[REFERENCE_START])
     return dollar(scanner, lexer, kind, marker);
   if (fragment_kind(kind))
-    return fragment_text(&scanner->argument, lexer, valid, kind);
+    return fragment_text(&scanner->argument, lexer, kind);
   if (marker && c == marker) {
     advance(lexer);
     return QUOTE;
