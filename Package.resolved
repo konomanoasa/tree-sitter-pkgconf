@@ -1,5 +1,5 @@
 {
-  "originHash" : "fc723d2089670de75abad52aee2cfbc9ff7cb5354d33293c517c0fc6f468135c",
+  "originHash" : "b99db902ccf205404d2a3f38eb719d7646e3af1b41f6f34c5cd85af97082734d",
   "pins" : [
     {
       "identity" : "swift-tree-sitter",

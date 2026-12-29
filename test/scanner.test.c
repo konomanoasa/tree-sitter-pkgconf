@@ -34,6 +34,12 @@ static MockLexer source(const char *input) {
     .input = input};
 }
 
+#ifdef TREE_SITTER_REUSE_ALLOCATOR
+#include <stdlib.h>
+void *(*ts_current_calloc)(size_t, size_t) = calloc;
+void (*ts_current_free)(void *) = free;
+#endif
+
 #include "../src/scanner.c"
 
 static void continuation_consumes_only_the_crlf_pair(void) {

@@ -1,22 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { snapshot } from "./support/cst.js";
 import { createParser, edit, parseUtf8 } from "./support/parser.js";
-
-function snapshot(node) {
-  return [
-    node.type,
-    node.isNamed,
-    node.isMissing,
-    node.startIndex,
-    node.endIndex,
-    node.startPosition,
-    node.endPosition,
-    node.children.map((child, index) => [
-      node.fieldNameForChild(index),
-      snapshot(child),
-    ]),
-  ];
-}
 
 const continuedQuoteEscape = `${"\\".repeat(3)}\n"`;
 const histories = [

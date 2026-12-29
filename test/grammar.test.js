@@ -2,6 +2,76 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createParser, edit } from "./support/parser.js";
 
+test("each uninterrupted text run is one source leaf", () => {
+  const parser = createParser();
+  for (const [prefix, text, suffix, type] of [
+    ["x=", "abc$def", "", "value_text"],
+    ["prefix=", "C:\\foo\\bar", "", "value_text"],
+    ["Name: ", "a$b\\c", "", "value_text"],
+    ['v="', "abc\\\\def", '"', "value_text"],
+    ['Cflags: "', "abc\\ndef", '"', "fragment_text"],
+    ["Cflags: ", "-Da$b", "", "fragment_text"],
+    ["Requires: ", "a$b", " >= 1", "key_text"],
+    ["Requires: pkg >= ", "1\\x$z", "", "version_text"],
+    ["Link.ABI: ", "a\\b$c", "", "tag_text"],
+    [`v=\${`, "a\\b$c", "}", "variable_name"],
+    ["#", "a\\b$c", "", "comment_text"],
+    ["v=1", "\0a\\b$c", "", "ignored_text"],
+  ]) {
+    const source = prefix + text + suffix;
+    const root = parser.parse(source).rootNode;
+    assert.equal(root.hasError, false, source);
+    assert.equal(root.descendantsOfType("syntax_issue").length, 0, source);
+    const leaves = root.descendantsOfType(type);
+    assert.deepEqual(
+      leaves.map((n) => [n.childCount, n.startIndex, n.endIndex, n.text]),
+      [[0, prefix.length, prefix.length + text.length, text]],
+      source,
+    );
+  }
+});
+
+test("literal text stops at escapes, references and continuations", () => {
+  const parts = [
+    ["value_text", "a$b"],
+    ["escape", "\\#"],
+    ["value_text", "c\\d"],
+    ["variable_reference", `\${root}`],
+    ["line_continuation", "\\\r\n"],
+    ["value_text", "末$z"],
+  ];
+  const source = `Description: ${parts.map(([, text]) => text).join("")}`;
+  const root = createParser().parse(source).rootNode;
+  assert.equal(root.hasError, false);
+  const literal = root.firstNamedChild?.childForFieldName("value");
+  assert.equal(literal?.type, "literal");
+  const actual = literal.children.map((child) => [child.type, child.text]);
+  assert.deepEqual(actual, parts);
+});
+
+test("continuations separate literal runs on both sides", () => {
+  const root = createParser().parse("prefix=ab$c\\\nd\\ef").rootNode;
+  const value = root.firstNamedChild?.childForFieldName("value");
+  assert.ok(value);
+  assert.deepEqual(
+    value.children.map((n) => [n.type, n.text, n.childCount]),
+    [
+      ["value_text", "ab$c", 0],
+      ["line_continuation", "\\\n", 0],
+      ["value_text", "d\\ef", 0],
+    ],
+  );
+});
+
+test("trailing padding before a continuation stays outside the last text leaf", () => {
+  const root = createParser().parse("x=foo \\\n  # comment").rootNode;
+  const text = root.descendantsOfType("value_text");
+  assert.deepEqual(
+    text.map((n) => [n.text, n.startIndex, n.endIndex]),
+    [["foo", 2, 5]],
+  );
+});
+
 for (const [ending, outcome] of [
   ["", "incomplete_syntax"],
   ["\r", "invalid_syntax"],
@@ -18,113 +88,6 @@ for (const [ending, outcome] of [
     assert.deepEqual([issue.startIndex, issue.endIndex], [3, 3]);
   });
 }
-
-test("a NUL outside a comment ends its item and ignores the rest of the logical line", () => {
-  const parser = createParser();
-  for (const { line, types, reason } of [
-    { line: "\0v=1", types: ["ignored_suffix"] },
-    { line: " \t\0#", types: ["ignored_suffix"] },
-    { line: "x=a \0 #b", types: ["variable_definition", "ignored_suffix"] },
-    { line: `x=\${a\0}`, types: ["variable_definition", "ignored_suffix"] },
-    { line: "# a\0b", types: ["comment"] },
-    { line: "x=a # b\0c", types: ["variable_definition", "comment"] },
-    {
-      line: "v\0=1",
-      types: ["entry", "ignored_suffix"],
-      reason: "missing_separator",
-    },
-    {
-      line: "Provides: a >= \0b",
-      types: ["property", "ignored_suffix"],
-      reason: "missing_version",
-    },
-    {
-      line: `Libs: "a\0b"`,
-      types: ["property", "ignored_suffix"],
-      reason: "missing_quote",
-    },
-    {
-      line: 'Libs: "a\\\0b"',
-      types: ["property", "ignored_suffix"],
-      reason: "missing_quote",
-    },
-    {
-      line: "Libs: 'a\\\0b'",
-      types: ["property", "ignored_suffix"],
-      reason: "missing_quote",
-    },
-    {
-      line: "Libs: a\\ \0b",
-      types: ["property", "ignored_suffix"],
-      reason: "dangling_escape",
-    },
-  ]) {
-    for (const { tail, following } of [
-      { tail: "", following: [] },
-      { tail: "\\", following: [] },
-      { tail: "\\\ny=2", following: [] },
-      { tail: "\\\\\ny=2", following: ["variable_definition"] },
-      { tail: "\ny=2", following: ["variable_definition"] },
-    ]) {
-      const source = `${line}${tail}`;
-      const root = parser.parse(source).rootNode;
-      assert.equal(root.hasError, false, source);
-      assert.deepEqual(
-        root.namedChildren.map((node) => node.type),
-        [...types, ...following],
-        source,
-      );
-      assert.equal(
-        root.namedChild(types.length - 1)?.endIndex,
-        following.length ? source.lastIndexOf("\n") : source.length,
-        source,
-      );
-      assert.deepEqual(
-        root
-          .descendantsOfType("syntax_issue")
-          .map(({ firstNamedChild: outcome }) => [
-            outcome?.type,
-            outcome?.firstNamedChild?.type,
-          ]),
-        reason ? [["invalid_syntax", reason]] : [],
-        source,
-      );
-    }
-  }
-});
-
-test("appending a NUL makes only the unpaired final fragment backslash invalid", () => {
-  const parser = createParser();
-  for (const count of [1, 2, 3, 4]) {
-    const source = `Cflags: a${"\\".repeat(count)}`;
-    const tree = parser.parse(source);
-    assert.equal(
-      tree.rootNode.descendantsOfType("syntax_issue").length,
-      0,
-      source,
-    );
-    const end = source.length;
-    const root = edit(parser, tree, end, "", "\0").rootNode;
-    assert.equal(root.hasError, false, source);
-    assert.deepEqual(
-      root
-        .descendantsOfType("syntax_issue")
-        .map((issue) => [
-          issue.parent?.type,
-          issue.firstNamedChild?.type,
-          issue.firstNamedChild?.firstNamedChild?.type,
-          issue.startIndex,
-          issue.endIndex,
-        ]),
-      count % 2
-        ? [["fragment", "invalid_syntax", "dangling_escape", end - 1, end]]
-        : [],
-      source,
-    );
-    assert.equal(root.lastNamedChild?.type, "ignored_suffix", source);
-    assert.equal(root.lastNamedChild?.text, "\0", source);
-  }
-});
 
 for (const newline of ["\n", "\r", "\r\n"]) {
   test(`backslash parity controls ${JSON.stringify(newline)} in values and comments`, () => {

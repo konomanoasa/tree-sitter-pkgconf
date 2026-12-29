@@ -10,6 +10,8 @@
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
 pkgconf 3.0.11.
 
+This grammar was written from scratch.
+
 ## Installation
 
 ```sh
