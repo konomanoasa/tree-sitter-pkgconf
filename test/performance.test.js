@@ -19,7 +19,7 @@ const workloads = [
     languages: ["pkgconf"],
     unit: "base=/usr\n",
     prefix: "Name: demo\nDescription: example\nVersion: 1\n",
-    focus: `Libs: -L\${libdir} -lfoo\n`,
+    focus: "Libs: -L\x24{libdir} -lfoo\n",
     local: ["f", "g"],
     structure: ["}", ""],
   },
