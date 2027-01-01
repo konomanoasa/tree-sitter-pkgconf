@@ -1,6 +1,6 @@
 {
   "name": "@konomanoasa/tree-sitter-pkgconf",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Tree-sitter grammar for pkgconf.",
   "license": "MIT",
   "repository": "git+https://github.com/konomanoasa/tree-sitter-pkgconf.git",
